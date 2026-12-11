@@ -9,7 +9,7 @@ window.AI_OFFICE_CONFIG = {
   GOOGLE_CLIENT_ID: "299580297328-r37l3jnpbve6lj4nnvbgdt20h42vsi7k.apps.googleusercontent.com",
 
   // Render 웹 서비스 주소 (끝에 / 없이)
-  RELAY_BASE_URL: "https://YOUR-SERVICE.onrender.com",
+  RELAY_BASE_URL: "https://ai-office-relay-r416.onrender.com",
 
   // 로컬에서 화면만 확인할 때만 true 로 바꿉니다.
   // GitHub Pages 배포 시에는 반드시 false 로 두세요.
