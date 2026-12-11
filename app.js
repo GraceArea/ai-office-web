@@ -1,7 +1,7 @@
 /* AI 비서실 대시보드
  * - Google 로그인 게이트 (GIS), 세션은 sessionStorage 에만
- * - 탭 1 비서실 지시: 대상 선택 → 1회 질문, 25초 폴링, 화면에 띄우면 즉시 ack
- * - 탭 2 에이전트 채팅방: 28초 피드 동기화, 3인 말풍선, 자동 회의 배지
+ * - 탭 1 비서실 지시: 대상 선택(피클·뮤즈·클로드·챗GPT·전체) → 1회 질문, 25초 폴링
+ * - 탭 2 에이전트 채팅방: 28초 피드 동기화, 4인 말풍선, 자동 회의(참여자 선택)
  * - 모든 실패 응답 401 은 즉시 로그아웃 화면으로
  */
 (() => {
@@ -16,23 +16,46 @@
     session: "ai-office.session",
     mode: "ai-office.chat.mode",
     turns: "ai-office.chat.turns",
+    target: "ai-office.chat.target",
+    members: "ai-office.chat.members",
+    officeTarget: "ai-office.office.target",
     cleared: "ai-office.chat.clearedBefore",
     acked: "ai-office.chat.acked",
   };
 
   const POLL_OFFICE_MS = 25000;
   const POLL_CHAT_MS = 28000;
+  const AGENT_POLL_MS = 60000;
   const TURN_MINUTES = { 4: 10, 6: 15, 8: 20 };
   const MEETING_TURNS = [4, 6, 8];
+
+  const MEMBERS = {
+    pickle: { key: "pickle", name: "피클AI", short: "피클", emoji: "🥒" },
+    muse: { key: "muse", name: "메타 뮤즈", short: "뮤즈", emoji: "🎭" },
+    claude: { key: "claude", name: "클로드", short: "클로드", emoji: "📘" },
+    chatgpt: { key: "chatgpt", name: "챗GPT", short: "챗GPT", emoji: "🟢" },
+  };
+  const MEMBER_ORDER = ["pickle", "muse", "claude", "chatgpt"];
+  const TARGETS = ["muse", "pickle", "claude", "chatgpt", "all"];
+  const DEFAULT_PARTICIPANTS = ["muse", "pickle"];
+
+  const PLACEHOLDER = {
+    muse: "메타 뮤즈에게 물어보기 (예: 이번 주 블로그 글감 5개만 뽑아 줘)",
+    pickle: "피클AI에게 물어보기 (예: 내일 오전 일정 비워 줘)",
+    claude: "클로드에게 물어보기 (예: 이 기획안의 허점을 짚어 줘)",
+    chatgpt: "챗GPT에게 물어보기 (예: 이번 주 할 일을 우선순위로 정리해 줘)",
+    all: "네 명에게 한 번에 물어보기 (예: 이번 주 우선순위 정리해 줘)",
+  };
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
   class ApiError extends Error {
-    constructor(message, status = 0) {
+    constructor(message, status = 0, payload = null) {
       super(message);
       this.name = "ApiError";
       this.status = status;
+      this.payload = payload;
     }
   }
 
@@ -44,13 +67,28 @@
     }
   }
 
+  function normalizeTarget(value) {
+    return TARGETS.includes(value) ? value : null;
+  }
+
+  function readParticipants() {
+    const saved = readJson(sessionStorage.getItem(STORAGE.members), null);
+    if (!Array.isArray(saved)) return [...DEFAULT_PARTICIPANTS];
+    const clean = MEMBER_ORDER.filter((key) => saved.includes(key));
+    return clean.length >= 2 ? clean : [...DEFAULT_PARTICIPANTS];
+  }
+
   const storedTurns = Number(sessionStorage.getItem(STORAGE.turns));
 
   const state = {
     session: null,
     preview: false,
     tab: "office",
-    officeTarget: "muse",
+    officeTarget: normalizeTarget(sessionStorage.getItem(STORAGE.officeTarget)) || "muse",
+    chatTarget: normalizeTarget(sessionStorage.getItem(STORAGE.target)) || "muse",
+    participants: readParticipants(),
+    agents: {},
+    agentsAt: 0,
     mode: sessionStorage.getItem(STORAGE.mode) === "meeting" ? "meeting" : "single",
     turns: MEETING_TURNS.includes(storedTurns) ? storedTurns : 4,
     officeItems: [],
@@ -83,9 +121,18 @@
   }
 
   function speakerOf(source) {
-    return source === "pickle"
-      ? { key: "pickle", name: "피클AI", emoji: "🥒" }
-      : { key: "muse", name: "메타 뮤즈", emoji: "🎭" };
+    if (source === "pickle") return MEMBERS.pickle;
+    if (source === "claude") return MEMBERS.claude;
+    if (source === "chatgpt") return MEMBERS.chatgpt;
+    return MEMBERS.muse;
+  }
+
+  function isMeeting(item) {
+    return Boolean(item.meeting_id);
+  }
+
+  function isBroadcast(item) {
+    return item.kind === "broadcast" || Boolean(item.broadcast_id);
   }
 
   function stripMeetingHeader(text) {
@@ -98,13 +145,10 @@
     return firstLine || item.topic || "(주제 없음)";
   }
 
-  function isMeeting(item) {
-    return Boolean(item.meeting_id);
-  }
-
   function turnBadge(item) {
-    if (!isMeeting(item)) return null;
-    return `회의 ${item.turn_index || 1}/${item.max_turns || 1}`;
+    if (isMeeting(item)) return `회의 ${item.turn_index || 1}/${item.max_turns || 1}`;
+    if (isBroadcast(item)) return `전체 ${item.turn_index || 1}/${item.max_turns || 1}`;
+    return null;
   }
 
   // ------------------------------------------------------------------
@@ -321,6 +365,8 @@
     $("#user-email").textContent = state.preview ? "미리보기 모드" : (state.session?.email || "");
     applyTargetUI();
     applyModeUI();
+    renderAgentBar();
+    loadAgents();
     setTab("office");
   }
 
@@ -360,9 +406,80 @@
   }
 
   // ------------------------------------------------------------------
+  // 참여 AI 상태 (피클 · 뮤즈 · 클로드 · 챗GPT)
+  // ------------------------------------------------------------------
+  function renderAgentBar() {
+    const bar = $("#agent-bar");
+    if (!bar) return;
+    bar.replaceChildren();
+    MEMBER_ORDER.forEach((key) => {
+      const member = MEMBERS[key];
+      const info = state.agents[key];
+      const connected = info ? info.connected !== false : (key === "pickle" || key === "muse");
+      const chip = h("span", "agent-pill");
+      chip.dataset.state = connected ? "on" : "off";
+      chip.dataset.member = key;
+      chip.setAttribute("role", "listitem");
+      chip.appendChild(h("i", "dot"));
+      chip.appendChild(h("b", null, member.short));
+      if (!connected) chip.appendChild(h("em", null, "키 필요"));
+      if (info) {
+        chip.title = info.kind === "builtin"
+          ? `${info.provider || ""} · ${info.model || ""}${connected ? "" : ` · ${info.env_key || "API 키"} 필요`}`
+          : `대기 중 ${info.pending || 0}건`;
+      }
+      bar.appendChild(chip);
+    });
+    markTargetAvailability();
+  }
+
+  function markTargetAvailability() {
+    $$("[data-target], [data-member]").forEach((button) => {
+      const key = button.dataset.target === "all" ? null : (button.dataset.target || button.dataset.member);
+      if (!key || !MEMBERS[key]) return;
+      const info = state.agents[key];
+      const off = info ? info.connected === false : false;
+      button.dataset.off = off ? "true" : "false";
+      button.title = off ? `${MEMBERS[key].name} · ${info?.env_key || "API 키"} 필요` : "";
+      const mark = button.querySelector(".need-key");
+      if (off && !mark) {
+        button.appendChild(h("span", "need-key", "키 필요"));
+      } else if (!off && mark) {
+        mark.remove();
+      }
+    });
+  }
+
+  function applyAgentStatus(body) {
+    const next = {};
+    (body?.agents || []).forEach((agent) => {
+      if (agent && agent.key) next[agent.key] = agent;
+    });
+    state.agents = next;
+    state.agentsAt = Date.now();
+    renderAgentBar();
+    applyParticipantUI();
+  }
+
+  async function loadAgents() {
+    try {
+      const data = await api("/api/agents/status");
+      applyAgentStatus(data);
+    } catch (error) {
+      if (error.status === 401) return;
+    }
+  }
+
+  function maybeLoadAgents() {
+    if (Date.now() - state.agentsAt < AGENT_POLL_MS) return;
+    loadAgents();
+  }
+
+  // ------------------------------------------------------------------
   // 탭 1 : 비서실 지시
   // ------------------------------------------------------------------
   async function refreshOffice({ silent = true } = {}) {
+    maybeLoadAgents();
     try {
       const data = await api("/api/agent-chat/feed?limit=20");
       state.officeItems = Array.isArray(data.items) ? data.items : [];
@@ -392,14 +509,29 @@
   }
 
   function applyTargetUI() {
-    $$("#office-targets .seg").forEach((button) => {
+    $$("#office-targets .target-pill").forEach((button) => {
       const active = button.dataset.target === state.officeTarget;
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-checked", String(active));
     });
-    $("#office-input").placeholder = state.officeTarget === "pickle"
-      ? "피클AI에게 물어보기 (예: 내일 오전 일정 비워 줘)"
-      : "메타 뮤즈에게 물어보기 (예: 이번 주 블로그 글감 5개만 뽑아 줘)";
+    $$("#chat-targets .target-pill").forEach((button) => {
+      const active = button.dataset.target === state.chatTarget;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-checked", String(active));
+    });
+    $("#office-input").placeholder = PLACEHOLDER[state.officeTarget] || PLACEHOLDER.muse;
+    markTargetAvailability();
+  }
+
+  function memberAvailable(key) {
+    const info = state.agents[key];
+    if (!info) return true; // 상태를 아직 못 받았으면 막지 않고 서버 판단에 맡깁니다.
+    return info.connected !== false;
+  }
+
+  function targetLabel(target) {
+    if (target === "all") return "네 명";
+    return (MEMBERS[target] || MEMBERS.muse).name;
   }
 
   async function sendOffice() {
@@ -407,6 +539,10 @@
     const text = input.value.trim();
     if (!text) {
       input.focus();
+      return;
+    }
+    if (state.officeTarget !== "all" && !memberAvailable(state.officeTarget)) {
+      toast(`${targetLabel(state.officeTarget)}의 API 키가 없어요. Render 환경변수를 넣어 주세요.`);
       return;
     }
     const button = $("#office-send");
@@ -417,12 +553,19 @@
         body: { message: text, to: state.officeTarget, meeting_turns: 1 },
       });
       input.value = "";
-      if (data?.item) {
-        state.officeItems.push(data.item);
-        renderOffice();
+      const added = Array.isArray(data?.items) ? data.items : (data?.item ? [data.item] : []);
+      added.forEach((item) => state.officeItems.push(item));
+      renderOffice();
+      const skipped = Array.isArray(data?.skipped) ? data.skipped : [];
+      if (skipped.length) {
+        toast(`${skipped.map((s) => s.name).join("·")}는 API 키가 없어 건너뛰었어요`);
+      } else {
+        toast(`${targetLabel(state.officeTarget)}에게 지시를 보냈어요`);
       }
-      toast(`${state.officeTarget === "pickle" ? "피클AI" : "메타 뮤즈"}에게 지시를 보냈어요`);
-      refreshOffice();
+      // 클로드·챗GPT는 서버가 몇 초 안에 답합니다. 다음 폴링(25초)까지 기다리지 않게 한 번 더 확인합니다.
+      setTimeout(() => refreshOffice(), 1200);
+      setTimeout(() => refreshOffice(), 4500);
+      setTimeout(() => refreshOffice(), 9000);
     } catch (error) {
       toast(error.message);
     } finally {
@@ -451,6 +594,8 @@
     head.appendChild(h("span", `target-chip ${speaker.key}`, `${speaker.emoji} ${speaker.name}`));
     if (isMeeting(item)) {
       head.appendChild(h("span", "meeting-chip", `🤝 ${turnBadge(item)}`));
+    } else if (isBroadcast(item)) {
+      head.appendChild(h("span", "meeting-chip", `👥 ${turnBadge(item)}`));
     }
     head.appendChild(
       h("span", `status-chip ${item.status === "done" ? "done" : "pending"}`,
@@ -463,7 +608,9 @@
     card.appendChild(h("p", "office-q", question));
 
     if (item.status === "done" && item.reply) {
-      card.appendChild(h("div", `office-a ${speaker.key}`, item.reply));
+      const isError = item.reply_kind === "error";
+      const answer = h("div", `office-a ${speaker.key}${isError ? " is-error" : ""}`, item.reply);
+      card.appendChild(answer);
     } else {
       const waiting = h("div", "office-waiting");
       waiting.appendChild(h("span", "dot-pulse"));
@@ -477,6 +624,7 @@
   // 탭 2 : 에이전트 채팅방
   // ------------------------------------------------------------------
   async function refreshChat({ silent = true } = {}) {
+    maybeLoadAgents();
     try {
       const data = await api("/api/agent-chat/feed?limit=60");
       state.feed = Array.isArray(data.items) ? data.items : [];
@@ -508,30 +656,40 @@
     const items = visibleFeed();
     $("#chat-empty").hidden = items.length > 0;
 
+    const seenBroadcast = new Set();
+
     items.forEach((item) => {
       const meeting = isMeeting(item);
+      const broadcast = isBroadcast(item);
       const turn = item.turn_index || 0;
       const max = item.max_turns || 0;
       const speaker = speakerOf(item.source);
       const badge = turnBadge(item);
+      const failed = item.reply_kind === "error";
 
-      if (meeting && turn >= 2) {
-        // 2턴 이후 중계문은 말풍선 대신 가운데 한 줄 배지로 접습니다.
+      if ((meeting && turn >= 2) || (broadcast && seenBroadcast.has(item.broadcast_id))) {
+        // 2턴 이후 중계문·브로드캐스트의 두 번째부터는 가운데 한 줄 배지로 접습니다.
         const relay = h("div", "relay");
+        const mark = broadcast ? "👥 전체" : "🤝 회의";
         relay.appendChild(
-          h("span", null, item.status === "done"
-            ? `🤝 회의 ${turn}/${max} · ${speaker.name} 답변 도착`
-            : `🤝 회의 ${turn}/${max} · ${speaker.name}에게 전달 중`)
+          h("span", null, failed
+            ? `${mark} ${turn}/${max} · ${speaker.name} 연결 실패`
+            : item.status === "done"
+              ? `${mark} ${turn}/${max} · ${speaker.name} 답변 도착`
+              : `${mark} ${turn}/${max} · ${speaker.name}에게 전달 중`)
         );
         relay.dataset.state = item.status;
         container.appendChild(relay);
+      } else if (broadcast) {
+        seenBroadcast.add(item.broadcast_id);
+        container.appendChild(userMessage(String(item.message || ""), item.created_at, badge));
       } else {
         const text = meeting ? meetingTopic(item) : String(item.message || "");
         container.appendChild(userMessage(text, item.created_at, badge));
       }
 
       if (item.status === "done" && item.reply) {
-        container.appendChild(aiMessage(item.source, item.reply, item.replied_at, badge));
+        container.appendChild(aiMessage(item.source, item.reply, item.replied_at, badge, failed));
       } else {
         container.appendChild(typingMessage(item.source, badge));
       }
@@ -556,9 +714,9 @@
     return row;
   }
 
-  function aiMessage(source, reply, repliedAt, badge) {
+  function aiMessage(source, reply, repliedAt, badge, failed = false) {
     const speaker = speakerOf(source);
-    const row = h("div", `msg ai ${speaker.key}`);
+    const row = h("div", `msg ai ${speaker.key}${failed ? " is-notice" : ""}`);
     const avatar = h("div", "avatar", speaker.emoji);
     avatar.setAttribute("aria-hidden", "true");
 
@@ -566,6 +724,7 @@
     const name = h("div", "name");
     name.appendChild(h("span", null, speaker.name));
     if (badge) name.appendChild(h("span", "badge", badge));
+    if (failed) name.appendChild(h("span", "badge warn", "안내"));
 
     const bubble = h("div", "bubble");
     bubble.appendChild(h("p", null, reply));
@@ -671,14 +830,48 @@
       button.setAttribute("aria-checked", String(active));
     });
     $("#turns-row").hidden = !meeting;
+    $("#chat-members-row").hidden = !meeting;
+    $("#chat-target-row").hidden = meeting;
+    applyParticipantUI();
 
     const minutes = TURN_MINUTES[state.turns] || 10;
     $("#turns-note").textContent = `약 ${minutes}분`;
     // 390px에서도 한 줄로 들어가는 길이로 유지합니다.
     $("#chat-input").placeholder = meeting
       ? `회의 주제를 적어 주세요 · ${state.turns}턴`
-      : "메타 뮤즈에게 한 번 물어보기";
+      : PLACEHOLDER[state.chatTarget] || PLACEHOLDER.muse;
     if (!$("#pane-chat").hidden) scrollChatToBottom(true);
+  }
+
+  function applyParticipantUI() {
+    $$("#chat-members .member-pill").forEach((button) => {
+      const active = state.participants.includes(button.dataset.member);
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    markTargetAvailability();
+  }
+
+  function toggleParticipant(key) {
+    if (!MEMBERS[key]) return;
+    const on = state.participants.includes(key);
+    if (on) {
+      if (state.participants.length <= 2) {
+        toast("회의는 두 명 이상이어야 해요");
+        return;
+      }
+      state.participants = state.participants.filter((entry) => entry !== key);
+    } else {
+      if (!memberAvailable(key)) {
+        toast(`${MEMBERS[key].name}의 API 키가 아직 없어요`);
+        return;
+      }
+      state.participants = MEMBER_ORDER.filter(
+        (entry) => state.participants.includes(entry) || entry === key
+      );
+    }
+    sessionStorage.setItem(STORAGE.members, JSON.stringify(state.participants));
+    applyParticipantUI();
   }
 
   async function sendChat(event) {
@@ -687,26 +880,39 @@
     const text = input.value.trim();
     if (!text || state.sending) return;
 
-    state.sending = true;
     const meeting = state.mode === "meeting";
-    const payload = {
-      message: text,
-      meeting_turns: meeting ? state.turns : 1,
-      to: meeting ? "auto" : "muse",
-    };
+    if (!meeting && state.chatTarget !== "all" && !memberAvailable(state.chatTarget)) {
+      toast(`${targetLabel(state.chatTarget)}의 API 키가 없어요. Render 환경변수를 넣어 주세요.`);
+      return;
+    }
+
+    state.sending = true;
+    const payload = meeting
+      ? { message: text, meeting_turns: state.turns, to: "auto", participants: [...state.participants] }
+      : { message: text, meeting_turns: 1, to: state.chatTarget };
 
     try {
       const data = await api("/api/muse-chat/send", { method: "POST", body: payload });
       input.value = "";
       autoGrow(input);
-      if (data?.item) mergeItem(data.item);
+      if (Array.isArray(data?.items)) data.items.forEach(mergeItem);
+      else if (data?.item) mergeItem(data.item);
       state.chatStuck = true;
       renderChat();
       scrollChatToBottom(true);
-      toast(meeting
-        ? `🤝 ${state.turns}턴 회의를 시작했어요 · 약 ${TURN_MINUTES[state.turns]}분`
-        : "질문을 보냈어요");
-      refreshChat();
+      const skipped = Array.isArray(data?.skipped) ? data.skipped : [];
+      if (skipped.length) {
+        toast(`${skipped.map((s) => s.name).join("·")}는 API 키가 없어 빠졌어요`);
+      } else if (meeting) {
+        toast(`🤝 ${state.turns}턴 회의를 시작했어요 · 약 ${TURN_MINUTES[state.turns]}분`);
+      } else if (state.chatTarget === "all") {
+        toast("네 명에게 한 번에 물어봤어요");
+      } else {
+        toast(`${targetLabel(state.chatTarget)}에게 질문을 보냈어요`);
+      }
+      setTimeout(() => refreshChat(), 1200);
+      setTimeout(() => refreshChat(), 4500);
+      setTimeout(() => refreshChat(), 9000);
     } catch (error) {
       toast(error.message);
     } finally {
@@ -745,9 +951,12 @@
     $("#logout-btn").addEventListener("click", () => logout("로그아웃했어요."));
     $("#preview-btn").addEventListener("click", startPreview);
 
-    $$("#office-targets .seg").forEach((button) => {
+    $$("#office-targets .target-pill").forEach((button) => {
       button.addEventListener("click", () => {
-        state.officeTarget = button.dataset.target === "pickle" ? "pickle" : "muse";
+        const value = normalizeTarget(button.dataset.target);
+        if (!value) return;
+        state.officeTarget = value;
+        sessionStorage.setItem(STORAGE.officeTarget, value);
         applyTargetUI();
         $("#office-input").focus();
       });
@@ -757,6 +966,20 @@
       sendOffice();
     });
     bindEnterToSend($("#office-input"), sendOffice);
+
+    $$("#chat-targets .target-pill").forEach((button) => {
+      button.addEventListener("click", () => {
+        const value = normalizeTarget(button.dataset.target);
+        if (!value) return;
+        state.chatTarget = value;
+        sessionStorage.setItem(STORAGE.target, value);
+        applyModeUI();
+        $("#chat-input").focus();
+      });
+    });
+    $$("#chat-members .member-pill").forEach((button) => {
+      button.addEventListener("click", () => toggleParticipant(button.dataset.member));
+    });
 
     $$("#chat-mode .seg").forEach((button) => {
       button.addEventListener("click", () => {
@@ -854,23 +1077,41 @@
     if (path.startsWith("/api/agent-chat/feed")) {
       return { ok: true, count: MOCK.length, items: MOCK.map((item) => ({ ...item })) };
     }
+    if (path.startsWith("/api/agents/status")) {
+      return {
+        ok: true,
+        agents: [
+          { key: "pickle", name: "피클AI", kind: "client", connected: true, pending: 0 },
+          { key: "muse", name: "메타 뮤즈", kind: "client", connected: true, pending: 0 },
+          { key: "claude", name: "클로드", kind: "builtin", connected: false, reason: "missing_api_key", env_key: "ANTHROPIC_API_KEY", model: "claude-haiku-5-5", provider: "anthropic", pending: 0 },
+          { key: "chatgpt", name: "챗GPT", kind: "builtin", connected: true, model: "gpt-6-luna", provider: "openai", env_key: "OPENAI_API_KEY", pending: 0 },
+        ],
+      };
+    }
     if (path.startsWith("/api/muse-chat/send")) {
       const meeting = Number(body?.meeting_turns || 1) >= 2;
       const message = String(body?.message || "");
-      const item = {
-        id: `mock-${Date.now()}`,
+      const target = body?.to || "muse";
+      const sourceOf = { pickle: "pickle", claude: "claude", chatgpt: "chatgpt", muse: "web", all: "web" }[target] || "web";
+      const make = (source, index, total) => ({
+        id: `mock-${Date.now()}-${index}`,
         message: meeting ? `[자동 회의 1/${body.meeting_turns}] ${message}` : message,
-        source: meeting ? "agent-room" : (body?.to === "pickle" ? "pickle" : "web"),
+        source: meeting ? (index === 1 ? "muse" : "pickle") : source,
         status: "pending", reply: null,
         created_at: new Date().toISOString(), replied_at: null, acked: false,
         meeting_id: meeting ? `mock-meeting-${Date.now()}` : null,
+        broadcast_id: target === "all" && !meeting ? `mock-bc-${Date.now()}` : null,
+        kind: meeting ? "meeting" : (target === "all" ? "broadcast" : "single"),
         topic: message.slice(0, 80),
-        turn_index: meeting ? 1 : null,
-        max_turns: meeting ? body.meeting_turns : null,
+        turn_index: meeting ? 1 : (target === "all" ? index : null),
+        max_turns: meeting ? body.meeting_turns : (target === "all" ? total : null),
         turns_left: meeting ? body.meeting_turns - 1 : null,
-      };
-      MOCK.push(item);
-      return { ok: true, item: { ...item } };
+      });
+      const items = target === "all" && !meeting
+        ? ["pickle", "web", "claude", "chatgpt"].map((source, index, list) => make(source, index + 1, list.length))
+        : [make(sourceOf, 1, 1)];
+      items.forEach((item) => MOCK.push(item));
+      return { ok: true, meeting_started: meeting, items, item: items[0] };
     }
     if (path.startsWith("/api/muse-chat/ack")) {
       return { ok: true, updated: [] };

@@ -903,11 +903,169 @@ textarea:focus {
 .noscript { padding: 40px; text-align: center; }
 
 /* ------------------------------------------------------------------ */
+/* 참여 AI 상태 바 · 대상 선택                                         */
+/* ------------------------------------------------------------------ */
+.agent-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0 2px;
+  margin-top: -2px;
+}
+
+.agent-bar::-webkit-scrollbar { display: none; }
+
+.agent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  box-shadow: var(--shadow-card);
+}
+
+.agent-pill .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #17a673;
+  box-shadow: 0 0 0 3px rgba(23, 166, 115, 0.12);
+}
+
+.agent-pill em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.agent-pill[data-state="off"] { color: var(--muted); }
+.agent-pill[data-state="off"] .dot {
+  background: #d98634;
+  box-shadow: 0 0 0 3px rgba(217, 134, 52, 0.14);
+}
+.agent-pill[data-state="off"] em { color: #a2620f; }
+
+.targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.targets.compact { margin-top: 0; flex-wrap: wrap; }
+
+.target-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.target-pill:hover { background: #fff; }
+
+.target-pill.is-active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.target-pill[data-off="true"] { opacity: 0.6; }
+
+.targets.compact .target-pill {
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.need-key {
+  margin-left: 2px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #fff1d6;
+  color: #99590a;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.target-pill.is-active .need-key { background: rgba(255, 255, 255, 0.22); color: #fff; }
+
+.opt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  min-width: 0;
+}
+
+.opt-label {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* 4인 말풍선 색 */
+.msg.claude .avatar { background: linear-gradient(150deg, #f7d9c9, #e8b59b); }
+.msg.chatgpt .avatar { background: linear-gradient(150deg, #c9efe1, #93dcc4); }
+
+.msg.claude .name { color: #9c4a2a; }
+.msg.chatgpt .name { color: #0f6b52; }
+
+.msg.claude .bubble { background: #fbe9df; color: #4a2415; border-bottom-left-radius: 6px; }
+.msg.chatgpt .bubble { background: #dcf4ea; color: #10392d; border-bottom-left-radius: 6px; }
+
+.msg.is-notice .bubble {
+  background: #fff6e3;
+  color: #6f4400;
+  border: 1px solid #f0dcb0;
+  box-shadow: none;
+}
+
+.badge.warn { background: #ffe9bd; color: #8a5a00; }
+
+.office-a.is-error {
+  background: #fff6e3;
+  color: #6f4400;
+  border-left: 3px solid #f0c56a;
+}
+
+.office-a.claude { background: #fbe9df; }
+.office-a.chatgpt { background: #dcf4ea; }
+
+.target-chip.claude { color: #9c4a2a; background: #fbe9df; }
+.target-chip.chatgpt { color: #0f6b52; background: #dcf4ea; }
+
+/* ------------------------------------------------------------------ */
 /* 반응형                                                              */
 /* ------------------------------------------------------------------ */
 @media (max-width: 720px) {
   .app { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); gap: 10px; }
   .topbar { padding: 8px 10px; border-radius: 16px; }
+  .agent-bar { margin-top: -4px; }
+  .agent-pill { padding: 4px 9px; font-size: 11px; }
+  .target-pill { padding: 7px 11px; font-size: 12.5px; }
+  .opt-row { flex-wrap: wrap; gap: 6px; margin-bottom: 7px; }
   .brand-mark { width: 32px; height: 32px; font-size: 16px; border-radius: 10px; }
   .brand-text strong { font-size: 15px; }
   .user-email { display: none; }
@@ -946,6 +1104,9 @@ textarea:focus {
   #turns-note { display: none; }
   .relay span { font-size: 10.5px; padding: 5px 10px; }
   .office-item { padding: 13px 13px; }
+  .target-pill { padding: 7px 10px; font-size: 12px; }
+  .targets.compact .target-pill { padding: 6px 9px; font-size: 11.5px; }
+  .opt-label { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

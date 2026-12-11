@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#eef1f7">
-<meta name="description" content="피클 AI와 메타 뮤즈가 함께 일하는 AI 비서실 대시보드">
-<title>AI 비서실 · 피클 + 메타 뮤즈</title>
+<meta name="description" content="피클 AI·메타 뮤즈·클로드·챗GPT가 함께 일하는 AI 비서실 대시보드">
+<title>AI 비서실 · 피클 + 뮤즈 + 클로드·챗GPT</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -15,7 +15,7 @@
   <div class="gate-card">
     <div class="gate-mark" aria-hidden="true">🗂️</div>
     <h1 class="gate-title">AI 비서실</h1>
-    <p class="gate-sub">피클 AI <span class="dot">·</span> 메타 뮤즈 <span class="gate-tag">4·6·8턴 자동 회의</span></p>
+    <p class="gate-sub">피클 AI <span class="dot">·</span> 메타 뮤즈 <span class="dot">·</span> 클로드 <span class="dot">·</span> 챗GPT <span class="gate-tag">4·6·8턴 자동 회의</span></p>
 
     <div id="gsi-button" class="gsi-slot" aria-label="Google 로그인"></div>
 
@@ -38,7 +38,7 @@
       <span class="brand-mark" aria-hidden="true">🗂️</span>
       <span class="brand-text">
         <strong>AI 비서실</strong>
-        <small>피클 + 메타 뮤즈</small>
+        <small>피클 · 뮤즈 · 클로드 · 챗GPT</small>
       </span>
     </div>
     <div class="top-actions">
@@ -48,6 +48,8 @@
       </button>
     </div>
   </header>
+
+  <div id="agent-bar" class="agent-bar" role="list" aria-label="참여 AI 연결 상태"></div>
 
   <nav class="tabs" role="tablist" aria-label="비서실 화면">
     <button id="tab-office" type="button" class="tab is-active" role="tab" aria-selected="true" aria-controls="pane-office" data-tab="office">
@@ -70,12 +72,21 @@
           <span class="pill-note">25초 폴링</span>
         </div>
 
-        <div id="office-targets" class="segmented" role="radiogroup" aria-label="대상 선택">
-          <button type="button" class="seg is-active" data-target="muse" role="radio" aria-checked="true">
-            <span class="seg-emoji" aria-hidden="true">🎭</span> 메타 뮤즈
+        <div id="office-targets" class="targets" role="radiogroup" aria-label="대상 선택">
+          <button type="button" class="target-pill is-active" data-target="muse" role="radio" aria-checked="true">
+            <span aria-hidden="true">🎭</span> 메타 뮤즈
           </button>
-          <button type="button" class="seg" data-target="pickle" role="radio" aria-checked="false">
-            <span class="seg-emoji" aria-hidden="true">🥒</span> 피클AI
+          <button type="button" class="target-pill" data-target="pickle" role="radio" aria-checked="false">
+            <span aria-hidden="true">🥒</span> 피클AI
+          </button>
+          <button type="button" class="target-pill" data-target="claude" role="radio" aria-checked="false">
+            <span aria-hidden="true">📘</span> 클로드
+          </button>
+          <button type="button" class="target-pill" data-target="chatgpt" role="radio" aria-checked="false">
+            <span aria-hidden="true">🟢</span> 챗GPT
+          </button>
+          <button type="button" class="target-pill" data-target="all" role="radio" aria-checked="false">
+            <span aria-hidden="true">👥</span> 전체에게
           </button>
         </div>
 
@@ -103,7 +114,7 @@
         <div class="chat-head">
           <div>
             <h2>에이전트 채팅방</h2>
-            <p id="chat-sub">피클AI와 메타 뮤즈가 같은 방에서 말해요 · 28초마다 동기화</p>
+            <p id="chat-sub">네 명이 같은 방에서 말해요 · 28초마다 동기화</p>
           </div>
           <div class="chat-tools">
             <button id="undo-clear-btn" type="button" class="btn tiny ghost" hidden>되돌리기</button>
@@ -115,7 +126,7 @@
           <div id="chat-empty" class="empty">
             <div class="empty-mark" aria-hidden="true">💬</div>
             <p><strong>아직 대화가 없어요</strong></p>
-            <p class="muted">1회 질문을 보내거나, 자동 회의를 켜서 두 AI를 붙여 보세요.</p>
+            <p class="muted">한 명에게 물어보거나, 자동 회의를 켜서 AI들을 붙여 보세요.</p>
           </div>
           <div id="chat-messages" class="messages"></div>
         </div>
@@ -127,6 +138,27 @@
             <div id="chat-mode" class="segmented small" role="radiogroup" aria-label="보내기 방식">
               <button type="button" class="seg is-active" data-mode="single" role="radio" aria-checked="true">💬 1회 질문</button>
               <button type="button" class="seg" data-mode="meeting" role="radio" aria-checked="false">🤝 자동 회의</button>
+            </div>
+          </div>
+
+          <div id="chat-target-row" class="opt-row">
+            <span class="opt-label">받는 AI</span>
+            <div id="chat-targets" class="targets compact" role="radiogroup" aria-label="받는 AI">
+              <button type="button" class="target-pill" data-target="muse" role="radio" aria-checked="false"><span aria-hidden="true">🎭</span> 뮤즈</button>
+              <button type="button" class="target-pill" data-target="pickle" role="radio" aria-checked="false"><span aria-hidden="true">🥒</span> 피클</button>
+              <button type="button" class="target-pill" data-target="claude" role="radio" aria-checked="false"><span aria-hidden="true">📘</span> 클로드</button>
+              <button type="button" class="target-pill" data-target="chatgpt" role="radio" aria-checked="false"><span aria-hidden="true">🟢</span> 챗GPT</button>
+              <button type="button" class="target-pill" data-target="all" role="radio" aria-checked="false"><span aria-hidden="true">👥</span> 전체</button>
+            </div>
+          </div>
+
+          <div id="chat-members-row" class="opt-row" hidden>
+            <span class="opt-label">참여 AI</span>
+            <div id="chat-members" class="targets compact" role="group" aria-label="회의 참여 AI">
+              <button type="button" class="target-pill member-pill" data-member="muse" aria-pressed="true"><span aria-hidden="true">🎭</span> 뮤즈</button>
+              <button type="button" class="target-pill member-pill" data-member="pickle" aria-pressed="true"><span aria-hidden="true">🥒</span> 피클</button>
+              <button type="button" class="target-pill member-pill" data-member="claude" aria-pressed="false"><span aria-hidden="true">📘</span> 클로드</button>
+              <button type="button" class="target-pill member-pill" data-member="chatgpt" aria-pressed="false"><span aria-hidden="true">🟢</span> 챗GPT</button>
             </div>
           </div>
 
