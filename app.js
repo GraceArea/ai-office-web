@@ -1,7 +1,7 @@
 /* AI 비서실 대시보드
  * - Google 로그인 게이트 (GIS), 세션은 sessionStorage 에만
- * - 탭 1 비서실 지시: 대상 선택(피클·뮤즈·클로드·챗GPT·제미나이·전체) → 1회 질문, 25초 폴링
- * - 탭 2 에이전트 채팅방: 28초 피드 동기화, 5인 말풍선, 자동 회의(참여자 선택)
+ * - 탭 1 비서실 지시: 대상 선택(피클·뮤즈·클로드·제미나이·전체) → 1회 질문, 25초 폴링
+ * - 탭 2 에이전트 채팅방: 28초 피드 동기화, 4인 말풍선, 자동 회의(참여자 선택)
  * - 모든 실패 응답 401 은 즉시 로그아웃 화면으로
  */
 (() => {
@@ -33,20 +33,23 @@
     pickle: { key: "pickle", name: "피클AI", short: "피클", emoji: "🥒" },
     muse: { key: "muse", name: "메타 뮤즈", short: "뮤즈", emoji: "🎭" },
     claude: { key: "claude", name: "클로드", short: "클로드", emoji: "📘" },
-    chatgpt: { key: "chatgpt", name: "챗GPT", short: "챗GPT", emoji: "🟢" },
     gemini: { key: "gemini", name: "제미나이", short: "제미나이", emoji: "♊" },
   };
-  const MEMBER_ORDER = ["pickle", "muse", "claude", "chatgpt", "gemini"];
-  const TARGETS = ["muse", "pickle", "claude", "chatgpt", "gemini", "all"];
+  // 1.3.0 에서 뺀 챗GPT. 대상·참여자·상태 바에는 없고, 예전 피드에 남은 말풍선의
+  // 이름표만 이어서 보여 줍니다.
+  const LEGACY_SPEAKERS = {
+    chatgpt: { key: "chatgpt", name: "챗GPT", short: "챗GPT", emoji: "🟢" },
+  };
+  const MEMBER_ORDER = ["pickle", "muse", "claude", "gemini"];
+  const TARGETS = ["muse", "pickle", "claude", "gemini", "all"];
   const DEFAULT_PARTICIPANTS = ["muse", "pickle"];
 
   const PLACEHOLDER = {
     muse: "메타 뮤즈에게 물어보기 (예: 이번 주 블로그 글감 5개만 뽑아 줘)",
     pickle: "피클AI에게 물어보기 (예: 내일 오전 일정 비워 줘)",
     claude: "클로드에게 물어보기 (예: 이 기획안의 허점을 짚어 줘)",
-    chatgpt: "챗GPT에게 물어보기 (예: 이번 주 할 일을 우선순위로 정리해 줘)",
     gemini: "제미나이에게 물어보기 (예: 이 기획의 데이터 근거와 반례를 찾아 줘)",
-    all: "다섯 명에게 한 번에 물어보기 (예: 이번 주 우선순위 정리해 줘)",
+    all: "네 명에게 한 번에 물어보기 (예: 이번 주 우선순위 정리해 줘)",
   };
 
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -125,8 +128,8 @@
   function speakerOf(source) {
     if (source === "pickle") return MEMBERS.pickle;
     if (source === "claude") return MEMBERS.claude;
-    if (source === "chatgpt") return MEMBERS.chatgpt;
     if (source === "gemini") return MEMBERS.gemini;
+    if (LEGACY_SPEAKERS[source]) return LEGACY_SPEAKERS[source];
     return MEMBERS.muse;
   }
 
@@ -409,7 +412,7 @@
   }
 
   // ------------------------------------------------------------------
-  // 참여 AI 상태 (피클 · 뮤즈 · 클로드 · 챗GPT · 제미나이)
+  // 참여 AI 상태 (피클 · 뮤즈 · 클로드 · 제미나이)
   // ------------------------------------------------------------------
   function renderAgentBar() {
     const bar = $("#agent-bar");
@@ -535,7 +538,7 @@
   }
 
   function targetLabel(target) {
-    if (target === "all") return "다섯 명";
+    if (target === "all") return "네 명";
     return (MEMBERS[target] || MEMBERS.muse).name;
   }
 
@@ -567,7 +570,7 @@
       } else {
         toast(`${targetLabel(state.officeTarget)}에게 지시를 보냈어요`);
       }
-      // 클로드·챗GPT·제미나이는 서버가 몇 초 안에 답합니다. 다음 폴링(25초)까지 기다리지 않게 한 번 더 확인합니다.
+      // 클로드·제미나이는 서버가 몇 초 안에 답합니다. 다음 폴링(25초)까지 기다리지 않게 한 번 더 확인합니다.
       setTimeout(() => refreshOffice(), 1200);
       setTimeout(() => refreshOffice(), 4500);
       setTimeout(() => refreshOffice(), 9000);
@@ -911,7 +914,7 @@
       } else if (meeting) {
         toast(`🤝 ${state.turns}턴 회의를 시작했어요 · 약 ${TURN_MINUTES[state.turns]}분`);
       } else if (state.chatTarget === "all") {
-        toast("다섯 명에게 한 번에 물어봤어요");
+        toast("네 명에게 한 번에 물어봤어요");
       } else {
         toast(`${targetLabel(state.chatTarget)}에게 질문을 보냈어요`);
       }
@@ -1097,7 +1100,6 @@
           { key: "pickle", name: "피클AI", kind: "client", connected: true, pending: 0 },
           { key: "muse", name: "메타 뮤즈", kind: "client", connected: true, pending: 0 },
           { key: "claude", name: "클로드", kind: "builtin", connected: false, reason: "missing_api_key", env_key: "ANTHROPIC_API_KEY", model: "claude-haiku-5-5", provider: "anthropic", pending: 0 },
-          { key: "chatgpt", name: "챗GPT", kind: "builtin", connected: true, model: "gpt-6-luna", provider: "openai", env_key: "OPENAI_API_KEY", pending: 0 },
           { key: "gemini", name: "제미나이", kind: "builtin", connected: true, model: "gemini-3.5-flash-lite", provider: "google", env_key: "GEMINI_API_KEY", pending: 0 },
         ],
       };
@@ -1106,7 +1108,7 @@
       const meeting = Number(body?.meeting_turns || 1) >= 2;
       const message = String(body?.message || "");
       const target = body?.to || "muse";
-      const sourceOf = { pickle: "pickle", claude: "claude", chatgpt: "chatgpt", gemini: "gemini", muse: "web", all: "web" }[target] || "web";
+      const sourceOf = { pickle: "pickle", claude: "claude", gemini: "gemini", muse: "web", all: "web" }[target] || "web";
       const make = (source, index, total) => ({
         id: `mock-${Date.now()}-${index}`,
         message: meeting ? `[자동 회의 1/${body.meeting_turns}] ${message}` : message,
@@ -1122,7 +1124,7 @@
         turns_left: meeting ? body.meeting_turns - 1 : null,
       });
       const items = target === "all" && !meeting
-        ? ["pickle", "web", "claude", "chatgpt", "gemini"].map((source, index, list) => make(source, index + 1, list.length))
+        ? ["pickle", "web", "claude", "gemini"].map((source, index, list) => make(source, index + 1, list.length))
         : [make(sourceOf, 1, 1)];
       items.forEach((item) => MOCK.push(item));
       return { ok: true, meeting_started: meeting, items, item: items[0] };

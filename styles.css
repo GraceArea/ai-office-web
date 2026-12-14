@@ -1027,7 +1027,7 @@ textarea:focus {
   color: var(--muted);
 }
 
-/* 5인 말풍선 색 */
+/* 말풍선 색 — chatgpt 는 1.3.0 에서 뺐지만 예전 피드 기록 표시에 계속 씁니다 */
 .msg.claude .avatar { background: linear-gradient(150deg, #f7d9c9, #e8b59b); }
 .msg.chatgpt .avatar { background: linear-gradient(150deg, #c9efe1, #93dcc4); }
 .msg.gemini .avatar { background: linear-gradient(150deg, #d7e2fb, #a9c2f5); }
@@ -1060,7 +1060,6 @@ textarea:focus {
 .office-a.gemini { background: #e6edfd; }
 
 .target-chip.claude { color: #9c4a2a; background: #fbe9df; }
-.target-chip.chatgpt { color: #0f6b52; background: #dcf4ea; }
 
 /* ------------------------------------------------------------------ */
 /* 반응형                                                              */
