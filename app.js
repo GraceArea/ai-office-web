@@ -1098,7 +1098,7 @@
           { key: "muse", name: "메타 뮤즈", kind: "client", connected: true, pending: 0 },
           { key: "claude", name: "클로드", kind: "builtin", connected: false, reason: "missing_api_key", env_key: "ANTHROPIC_API_KEY", model: "claude-haiku-5-5", provider: "anthropic", pending: 0 },
           { key: "chatgpt", name: "챗GPT", kind: "builtin", connected: true, model: "gpt-6-luna", provider: "openai", env_key: "OPENAI_API_KEY", pending: 0 },
-          { key: "gemini", name: "제미나이", kind: "builtin", connected: true, model: "gemini-2.5-flash", provider: "google", env_key: "GEMINI_API_KEY", pending: 0 },
+          { key: "gemini", name: "제미나이", kind: "builtin", connected: true, model: "gemini-3.5-flash-lite", provider: "google", env_key: "GEMINI_API_KEY", pending: 0 },
         ],
       };
     }
