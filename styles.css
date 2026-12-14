@@ -525,6 +525,9 @@ textarea:focus {
 
 .target-chip.muse { color: var(--lilac-ink); background: var(--lilac-bg); }
 .target-chip.pickle { color: var(--mint-ink); background: var(--mint-bg); }
+.target-chip.claude { color: #9c4a2a; background: #fbe9df; }
+.target-chip.chatgpt { color: #0f6b52; background: #dcf4ea; }
+.target-chip.gemini { color: #1a4fb4; background: #e3ecfd; }
 
 .status-chip.pending { color: #8a5a00; background: #fff3d1; }
 .status-chip.done { color: #0f6b4f; background: #e3f7ee; }
@@ -907,10 +910,9 @@ textarea:focus {
 /* ------------------------------------------------------------------ */
 .agent-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  overflow-x: auto;
-  scrollbar-width: none;
   padding: 0 2px;
   margin-top: -2px;
 }
@@ -1025,15 +1027,18 @@ textarea:focus {
   color: var(--muted);
 }
 
-/* 4인 말풍선 색 */
+/* 5인 말풍선 색 */
 .msg.claude .avatar { background: linear-gradient(150deg, #f7d9c9, #e8b59b); }
 .msg.chatgpt .avatar { background: linear-gradient(150deg, #c9efe1, #93dcc4); }
+.msg.gemini .avatar { background: linear-gradient(150deg, #d7e2fb, #a9c2f5); }
 
 .msg.claude .name { color: #9c4a2a; }
 .msg.chatgpt .name { color: #0f6b52; }
+.msg.gemini .name { color: #1a4fb4; }
 
 .msg.claude .bubble { background: #fbe9df; color: #4a2415; border-bottom-left-radius: 6px; }
 .msg.chatgpt .bubble { background: #dcf4ea; color: #10392d; border-bottom-left-radius: 6px; }
+.msg.gemini .bubble { background: #e6edfd; color: #16244a; border-bottom-left-radius: 6px; }
 
 .msg.is-notice .bubble {
   background: #fff6e3;
@@ -1052,6 +1057,7 @@ textarea:focus {
 
 .office-a.claude { background: #fbe9df; }
 .office-a.chatgpt { background: #dcf4ea; }
+.office-a.gemini { background: #e6edfd; }
 
 .target-chip.claude { color: #9c4a2a; background: #fbe9df; }
 .target-chip.chatgpt { color: #0f6b52; background: #dcf4ea; }

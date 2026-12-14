@@ -1,7 +1,7 @@
 /* AI 비서실 대시보드
  * - Google 로그인 게이트 (GIS), 세션은 sessionStorage 에만
- * - 탭 1 비서실 지시: 대상 선택(피클·뮤즈·클로드·챗GPT·전체) → 1회 질문, 25초 폴링
- * - 탭 2 에이전트 채팅방: 28초 피드 동기화, 4인 말풍선, 자동 회의(참여자 선택)
+ * - 탭 1 비서실 지시: 대상 선택(피클·뮤즈·클로드·챗GPT·제미나이·전체) → 1회 질문, 25초 폴링
+ * - 탭 2 에이전트 채팅방: 28초 피드 동기화, 5인 말풍선, 자동 회의(참여자 선택)
  * - 모든 실패 응답 401 은 즉시 로그아웃 화면으로
  */
 (() => {
@@ -34,9 +34,10 @@
     muse: { key: "muse", name: "메타 뮤즈", short: "뮤즈", emoji: "🎭" },
     claude: { key: "claude", name: "클로드", short: "클로드", emoji: "📘" },
     chatgpt: { key: "chatgpt", name: "챗GPT", short: "챗GPT", emoji: "🟢" },
+    gemini: { key: "gemini", name: "제미나이", short: "제미나이", emoji: "♊" },
   };
-  const MEMBER_ORDER = ["pickle", "muse", "claude", "chatgpt"];
-  const TARGETS = ["muse", "pickle", "claude", "chatgpt", "all"];
+  const MEMBER_ORDER = ["pickle", "muse", "claude", "chatgpt", "gemini"];
+  const TARGETS = ["muse", "pickle", "claude", "chatgpt", "gemini", "all"];
   const DEFAULT_PARTICIPANTS = ["muse", "pickle"];
 
   const PLACEHOLDER = {
@@ -44,7 +45,8 @@
     pickle: "피클AI에게 물어보기 (예: 내일 오전 일정 비워 줘)",
     claude: "클로드에게 물어보기 (예: 이 기획안의 허점을 짚어 줘)",
     chatgpt: "챗GPT에게 물어보기 (예: 이번 주 할 일을 우선순위로 정리해 줘)",
-    all: "네 명에게 한 번에 물어보기 (예: 이번 주 우선순위 정리해 줘)",
+    gemini: "제미나이에게 물어보기 (예: 이 기획의 데이터 근거와 반례를 찾아 줘)",
+    all: "다섯 명에게 한 번에 물어보기 (예: 이번 주 우선순위 정리해 줘)",
   };
 
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -124,6 +126,7 @@
     if (source === "pickle") return MEMBERS.pickle;
     if (source === "claude") return MEMBERS.claude;
     if (source === "chatgpt") return MEMBERS.chatgpt;
+    if (source === "gemini") return MEMBERS.gemini;
     return MEMBERS.muse;
   }
 
@@ -406,7 +409,7 @@
   }
 
   // ------------------------------------------------------------------
-  // 참여 AI 상태 (피클 · 뮤즈 · 클로드 · 챗GPT)
+  // 참여 AI 상태 (피클 · 뮤즈 · 클로드 · 챗GPT · 제미나이)
   // ------------------------------------------------------------------
   function renderAgentBar() {
     const bar = $("#agent-bar");
@@ -435,6 +438,8 @@
 
   function markTargetAvailability() {
     $$("[data-target], [data-member]").forEach((button) => {
+      // 상태 바 알약은 스스로 "키 필요"를 표시합니다(중복 방지).
+      if (button.classList.contains("agent-pill")) return;
       const key = button.dataset.target === "all" ? null : (button.dataset.target || button.dataset.member);
       if (!key || !MEMBERS[key]) return;
       const info = state.agents[key];
@@ -530,7 +535,7 @@
   }
 
   function targetLabel(target) {
-    if (target === "all") return "네 명";
+    if (target === "all") return "다섯 명";
     return (MEMBERS[target] || MEMBERS.muse).name;
   }
 
@@ -562,7 +567,7 @@
       } else {
         toast(`${targetLabel(state.officeTarget)}에게 지시를 보냈어요`);
       }
-      // 클로드·챗GPT는 서버가 몇 초 안에 답합니다. 다음 폴링(25초)까지 기다리지 않게 한 번 더 확인합니다.
+      // 클로드·챗GPT·제미나이는 서버가 몇 초 안에 답합니다. 다음 폴링(25초)까지 기다리지 않게 한 번 더 확인합니다.
       setTimeout(() => refreshOffice(), 1200);
       setTimeout(() => refreshOffice(), 4500);
       setTimeout(() => refreshOffice(), 9000);
@@ -906,7 +911,7 @@
       } else if (meeting) {
         toast(`🤝 ${state.turns}턴 회의를 시작했어요 · 약 ${TURN_MINUTES[state.turns]}분`);
       } else if (state.chatTarget === "all") {
-        toast("네 명에게 한 번에 물어봤어요");
+        toast("다섯 명에게 한 번에 물어봤어요");
       } else {
         toast(`${targetLabel(state.chatTarget)}에게 질문을 보냈어요`);
       }
@@ -1063,7 +1068,15 @@
         meeting_id: meeting.meeting_id, topic: meeting.topic, turn_index: 4, max_turns: 4, turns_left: 0,
       },
       {
-        id: "mock-5", message: "이번 주 금요일 오후에 비는 시간 알려 줘", source: "web",
+        id: "mock-5", message: "이 기획의 데이터 근거와 반례를 찾아 줘", source: "gemini",
+        status: "done",
+        reply: "검색량 기준으로는 'AI 툴 비교'가 월 2만 건 안팍으로 가장 크고, 'AI 글쓰기'가 뒤를 잇습니다. 반례로는 연말에 IT 글의 체류 시간이 20%쯤 떨어지는 해가 있었으니, 결산형 글은 1편만 넣고 나머지는 실사용 화면을 넣어 신뢰를 올리는 쪽이 안전합니다.",
+        created_at: at(400), replied_at: at(432), acked: true,
+        meeting_id: null, topic: "이 기획의 데이터 근거와 반례를 찾아 줘",
+        turn_index: null, max_turns: null, turns_left: null,
+      },
+      {
+        id: "mock-6", message: "이번 주 금요일 오후에 비는 시간 알려 줘", source: "web",
         status: "pending", reply: null,
         created_at: at(430), replied_at: null, acked: false,
         meeting_id: null, topic: "이번 주 금요일 오후에 비는 시간 알려 줘",
@@ -1085,6 +1098,7 @@
           { key: "muse", name: "메타 뮤즈", kind: "client", connected: true, pending: 0 },
           { key: "claude", name: "클로드", kind: "builtin", connected: false, reason: "missing_api_key", env_key: "ANTHROPIC_API_KEY", model: "claude-haiku-5-5", provider: "anthropic", pending: 0 },
           { key: "chatgpt", name: "챗GPT", kind: "builtin", connected: true, model: "gpt-6-luna", provider: "openai", env_key: "OPENAI_API_KEY", pending: 0 },
+          { key: "gemini", name: "제미나이", kind: "builtin", connected: true, model: "gemini-2.5-flash", provider: "google", env_key: "GEMINI_API_KEY", pending: 0 },
         ],
       };
     }
@@ -1092,7 +1106,7 @@
       const meeting = Number(body?.meeting_turns || 1) >= 2;
       const message = String(body?.message || "");
       const target = body?.to || "muse";
-      const sourceOf = { pickle: "pickle", claude: "claude", chatgpt: "chatgpt", muse: "web", all: "web" }[target] || "web";
+      const sourceOf = { pickle: "pickle", claude: "claude", chatgpt: "chatgpt", gemini: "gemini", muse: "web", all: "web" }[target] || "web";
       const make = (source, index, total) => ({
         id: `mock-${Date.now()}-${index}`,
         message: meeting ? `[자동 회의 1/${body.meeting_turns}] ${message}` : message,
@@ -1108,7 +1122,7 @@
         turns_left: meeting ? body.meeting_turns - 1 : null,
       });
       const items = target === "all" && !meeting
-        ? ["pickle", "web", "claude", "chatgpt"].map((source, index, list) => make(source, index + 1, list.length))
+        ? ["pickle", "web", "claude", "chatgpt", "gemini"].map((source, index, list) => make(source, index + 1, list.length))
         : [make(sourceOf, 1, 1)];
       items.forEach((item) => MOCK.push(item));
       return { ok: true, meeting_started: meeting, items, item: items[0] };
